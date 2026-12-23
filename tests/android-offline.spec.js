@@ -29,7 +29,9 @@ test('Android bundle starts without online resources and keeps personal bests af
     window.trafficFrames = new Set([vehicle.frame.name]);
     vehicle.on('animationupdate', (_animation, frame) => window.trafficFrames.add(frame.textureFrame));
     return {
-      backgrounds: ['asphalt', 'reservoir', 'forest'].every(key => scene.textures.exists(key)),
+      backgrounds: ['asphalt', 'reservoir', 'forest', 'portraitWater', 'portraitRoad', 'portraitTrail']
+        .every(key => scene.textures.exists(key)),
+      carryFrames: scene.textures.get('volunteer_carry_sheet').getFrameNames().length,
       newtFrames: scene.newt.texture.getFrameNames().length,
       trafficFrames: Array.from(traffic, key => scene.anims.get(key).frames.length),
       trafficPlaying: vehicle.anims.isPlaying,
@@ -37,6 +39,7 @@ test('Android bundle starts without online resources and keeps personal bests af
   });
   expect(art).toEqual({
     backgrounds: true,
+    carryFrames: 8,
     newtFrames: 8,
     trafficFrames: Array(12).fill(4),
     trafficPlaying: true,

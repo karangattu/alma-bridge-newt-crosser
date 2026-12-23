@@ -300,8 +300,38 @@ test.describe('touch play', () => {
   });
 });
 
+test('volunteer stride follows travel distance and slows to a planted stop', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.waitForFunction(() => window._game?.scene.getScene('Game')?.newt);
+  const walk = await page.evaluate(() => {
+    const scene = window._game.scene.getScene('Game');
+    scene.newt.setPosition(scene.boardWidth * .4, scene.lanes[0].y);
+    scene.onHit();
+    const worker = scene.cleanerSp;
+    const steps = [], poses = [];
+    const start = { x: worker.x, y: worker.y };
+    for (let tick = 0; tick < 1000 && scene.cleanerState === 'entering'; tick++) {
+      const { x, y, frame } = worker;
+      scene.updateCleaner(1 / 60);
+      steps.push(Math.hypot(worker.x - x, worker.y - y) / scene.TS);
+      if (worker.frame !== frame) {
+        poses.push({ frame: frame.name, distance: Math.hypot(worker.x - start.x, worker.y - start.y) / scene.TS });
+      }
+    }
+    return { steps, poses, state: scene.cleanerState };
+  });
+  expect(walk.state).toBe('cleaning');
+  expect(walk.poses.at(-1).frame).toBe(2);
+  expect(walk.steps.at(-1)).toBeLessThan(walk.steps[30] / 2);
+  expect(Math.max(...walk.steps)).toBeLessThanOrEqual(1.8 / 60 + .00001);
+  const contacts = walk.poses.filter(pose => pose.frame === 0);
+  expect(contacts.length).toBeGreaterThanOrEqual(2);
+  expect(contacts[1].distance - contacts[0].distance).toBeCloseTo(1.65, 1);
+});
+
 for (const side of ['left', 'right']) {
-  test(`volunteer walks from the ${side}, peels a splat, then walks away`, async ({ page }) => {
+  test(`volunteer walks from the ${side}, kneels and carries the newt away`, async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: 'Play', exact: true }).click();
 
@@ -338,7 +368,7 @@ for (const side of ['left', 'right']) {
       const scene = window._game.scene.getScene('Game');
       scene.lives = 3;
       scene.updateHUD();
-      scene.newt.x = side === 'left' ? 100 : scene.scale.width - 100;
+      scene.newt.setPosition(side === 'left' ? 100 : scene.scale.width - 100, scene.lanes[0].y);
       scene.onHit();
       window.cleanupFrames = [];
       window.walkFrames = [];
@@ -387,7 +417,8 @@ for (const side of ['left', 'right']) {
     });
     expect(await page.evaluate(() => window.cleanupFrames.some(({ frame, splatActive }) => frame === 12 && splatActive))).toBe(true);
     expect(await page.evaluate(() => window.cleanupFrames.some(({ frame, splatActive }) => frame === 14 && !splatActive))).toBe(true);
-    expect(await page.evaluate(() => window._game.scene.getScene('Game').cleanerSp.anims.currentAnim.key)).toBe('volunteer_walk');
+    expect(await page.evaluate(() => window._game.scene.getScene('Game').cleanerSp.anims.currentAnim.key)).toBe('volunteer_carry');
+    expect(await page.evaluate(() => window._game.scene.getScene('Game').cleanerSp.flipX)).toBe(side === 'left');
     expect(await page.evaluate(() => new Set(window.walkFrames).size)).toBeGreaterThanOrEqual(7);
     expect(await page.evaluate(() => {
       const scene = window._game.scene.getScene('Game');

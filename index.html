@@ -128,11 +128,11 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0f1419;font-family:
   background:#283829; border:1px solid #687d60;
 }
 .tut-art {
-  width:2rem; height:2.667rem; background:url('assets/newt-crawl.png') left top/400% 200%;
+  width:2rem; height:2.667rem; background:url('assets/field/newt.webp') left top/400% 200%;
 }
 #tutorial[data-step="2"] .tut-art { transform:rotate(-25deg); }
 #tutorial[data-step="3"] .tut-art {
-  width:2.9rem; height:auto; aspect-ratio:256/142; background:url('assets/sedan-drive.png') left top/200% 200%;
+  width:2.9rem; height:auto; aspect-ratio:256/142; background:url('assets/field/sedan.webp') left top/200% 200%;
 }
 #tutProgress {
   display:block; margin-bottom:.19rem; color:#ffc47b; font-size:.64rem; font-weight:700;
@@ -151,7 +151,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0f1419;font-family:
 
 @media (orientation:portrait) {
   #splash { justify-content:flex-start; padding-top:clamp(11rem,44svh,28rem); }
-  .cover-art { height:60%; object-position:86% center; }
+  .cover-art { height:60%; object-position:98% center; }
   #splash::before {
     background:linear-gradient(0deg,#101913 37%,rgba(16,25,19,.84) 48%,transparent 72%);
   }
@@ -203,7 +203,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0f1419;font-family:
 </aside>
 
 <main id="splash" aria-labelledby="gameTitle">
-  <img class="cover-art" src="assets/title-screen.webp" alt="" fetchpriority="high">
+  <img class="cover-art" src="assets/field/title.webp" alt="" fetchpriority="high">
   <div class="title-content">
     <p class="title-location">Alma Bridge Road, California</p>
     <h1 id="gameTitle">Newt <em>Crosser</em></h1>
@@ -487,16 +487,6 @@ function makeNewt(sc,key,w,h){
   g.generateTexture(key,w,h); g.destroy();
 }
 
-/* splat — minimal stain */
-function makeSplat(sc,key,r){
-  const s=r*2.4, g=sc.make.graphics({add:false});
-  g.fillStyle(0x4a2a14,.7);
-  g.fillEllipse(s*.5,s*.5,r*1.6,r*1.1);
-  g.fillStyle(0x2a1808,.6);
-  g.fillEllipse(s*.5,s*.5,r,r*.7);
-  g.generateTexture(key,s,s); g.destroy();
-}
-
 /* ─── color helpers ─── */
 function darken(hex,a){
   const c=Phaser.Display.Color.HexStringToColor(hex);
@@ -681,26 +671,29 @@ class GameScene extends Phaser.Scene {
   constructor(){ super('Game'); }
 
   preload(){
-    this.load.spritesheet('newt_sheet', 'assets/newt-crawl.png', { frameWidth: 192, frameHeight: 256 });
-    // The generated 1254px sheet has four equal cells per row.
-    this.load.spritesheet('volunteer_sheet', 'assets/volunteer_sprite_sheet.png', { frameWidth: 313.5, frameHeight: 313.5 });
-    this.load.spritesheet('volunteer_walk_sheet', 'assets/volunteer_walk.png', { frameWidth: 443.5, frameHeight: 443.5 });
-    this.load.image('asphalt', 'assets/road-asphalt.webp');
-    this.load.image('reservoir', 'assets/reservoir-shore.webp');
-    this.load.image('forest', 'assets/forest-edge.webp');
+    this.load.spritesheet('newt_sheet', 'assets/field/newt.webp', { frameWidth: 192, frameHeight: 256 });
+    this.load.spritesheet('volunteer_sheet', 'assets/field/volunteer.webp', { frameWidth: 256, frameHeight: 256 });
+    this.load.spritesheet('volunteer_carry_sheet', 'assets/field/carry.webp', { frameWidth: 256, frameHeight: 256 });
+    this.load.image('splat', 'assets/field/curled.webp');
+    this.load.image('asphalt', 'assets/field/asphalt.webp');
+    this.load.image('reservoir', 'assets/field/reservoir.webp');
+    this.load.image('forest', 'assets/field/forest.webp');
+    this.load.image('portraitRoad', 'assets/field/portrait-road.webp');
+    this.load.image('portraitWater', 'assets/field/portrait-water.webp');
+    this.load.image('portraitTrail', 'assets/field/portrait-trail.webp');
     const trafficSheets = [
-      ['sedan_img', 'assets/sedan-drive.png', 142],
-      ['sedan_red', 'assets/sedan-red-drive.png', 142],
-      ['hatchback_blue', 'assets/hatchback-blue-drive.png', 156],
-      ['coupe_silver', 'assets/coupe-silver-drive.png', 136],
-      ['suv_img', 'assets/suv-drive.png', 150],
-      ['suv_black', 'assets/suv-black-drive.png', 144],
-      ['truck_img', 'assets/truck-drive.png', 142],
-      ['truck_yellow', 'assets/truck-yellow-drive.png', 140],
-      ['truck_red', 'assets/truck-red-drive.png', 136],
-      ['moto_img', 'assets/moto-drive.png', 148],
-      ['moto_orange', 'assets/moto-orange-drive.png', 150],
-      ['cyclist_img', 'assets/cyclist-drive.png', 114]
+      ['sedan_img', 'assets/field/sedan.webp', 142],
+      ['sedan_red', 'assets/field/sedan-red.webp', 142],
+      ['hatchback_blue', 'assets/field/hatchback.webp', 156],
+      ['coupe_silver', 'assets/field/coupe.webp', 136],
+      ['suv_img', 'assets/field/suv.webp', 150],
+      ['suv_black', 'assets/field/suv-black.webp', 144],
+      ['truck_img', 'assets/field/truck.webp', 142],
+      ['truck_yellow', 'assets/field/truck-yellow.webp', 140],
+      ['truck_red', 'assets/field/truck-red.webp', 136],
+      ['moto_img', 'assets/field/moto.webp', 148],
+      ['moto_orange', 'assets/field/moto-orange.webp', 150],
+      ['cyclist_img', 'assets/field/cyclist.webp', 114]
     ];
     trafficSheets.forEach(([key, file, frameHeight]) => {
       this.load.spritesheet(key, file, { frameWidth: 256, frameHeight });
@@ -724,9 +717,6 @@ class GameScene extends Phaser.Scene {
     this.resizeSafeUntil=0;
     this.moveTween=null;
     this.celebrateTween=null;
-
-    /* textures */
-    if(!this.textures.exists('splat')) makeSplat(this,'splat',Math.round(TS*.55));
 
     /* vehicle textures */
     this.vehPool=[];
@@ -821,8 +811,13 @@ class GameScene extends Phaser.Scene {
     if(!this.anims.exists('volunteer_walk')){
       this.anims.create({
         key:'volunteer_walk',
-        frames:this.anims.generateFrameNumbers('volunteer_walk_sheet',{start:0,end:7}),
-        frameRate:12, repeat:-1
+        frames:this.anims.generateFrameNumbers('volunteer_sheet',{start:0,end:7}),
+        repeat:-1
+      });
+      this.anims.create({
+        key:'volunteer_carry',
+        frames:this.anims.generateFrameNumbers('volunteer_carry_sheet',{start:0,end:7}),
+        repeat:-1
       });
       this.anims.create({
         key:'volunteer_peel',
@@ -831,12 +826,9 @@ class GameScene extends Phaser.Scene {
       });
     }
     this.splats=[];
-    this.cleanerSp=this.physics.add.sprite(-TS*2,this.ROAD_BOT+this.SHOULDER_H*.6,'volunteer_sheet')
-      .setDisplaySize(TS*2,TS*2).setOrigin(.5,.96).setDepth(4).setVisible(false);
-    // Both sheets use different resolutions but share the same size in the game.
-    this.cleanerSp.on('animationstart',()=>this.cleanerSp.setDisplaySize(this.TS*2,this.TS*2));
-    this.cleanerSp.body.setAllowGravity(false);
-    this.cleanerSp.setImmovable(true);
+    this.cleanerSp=this.add.sprite(0,0,'volunteer_sheet')
+      .setDisplaySize(TS*2,TS*2).setOrigin(.5,240/256).setDepth(4).setVisible(false);
+    this.cleanerShadow=this.add.ellipse(0,0,TS,TS*.18,0x150e08,.42).setDepth(3).setVisible(false);
     this.cleanerState='idle';
     this.cleanerTarget=null;
 
@@ -938,20 +930,18 @@ class GameScene extends Phaser.Scene {
 
   drawBoard(){
     const W=this.boardWidth, H=this.boardHeight, TS=this.TS;
-    /* Reservoir and forest art include the gravel shoulders. */
-    const roadH=this.ROAD_BOT-this.ROAD_TOP;
+    // Keep the photographed lane markings in the same coordinates as the physics.
+    // Crop all three bands together so foliage and shadows meet at the shoulders.
+    const portrait=W<H;
+    const width=Math.max(W,H*(portrait ? .62 : 1.55));
+    const band=(key,y,height)=>this.add.image(W/2,y,key).setOrigin(.5,0)
+      .setDisplaySize(width,height).setDepth(-10);
     this.scenery.clear(true,true);
     this.scenery.addMultiple([
-      this.add.image(0,0,'reservoir').setOrigin(0).setDisplaySize(W,this.ROAD_TOP+1).setDepth(-10),
-      this.add.image(0,this.ROAD_BOT-1,'forest').setOrigin(0).setDisplaySize(W,H-this.ROAD_BOT+1).setDepth(-10),
-      this.add.tileSprite(0,this.ROAD_TOP,W,roadH,'asphalt')
-        .setOrigin(0).setTileScale(TS/64).setDepth(-9)
+      band(portrait?'portraitWater':'reservoir',0,this.ROAD_TOP+1),
+      band(portrait?'portraitTrail':'forest',this.ROAD_BOT-1,H-this.ROAD_BOT+1),
+      band(portrait?'portraitRoad':'asphalt',this.ROAD_TOP,this.ROAD_BOT-this.ROAD_TOP)
     ]);
-    const markings=this.add.graphics().setDepth(-7);
-    this.scenery.add(markings);
-    markings.lineStyle(Math.max(2,TS*.035),0xddd6ba,.72);
-    markings.lineBetween(0,this.ROAD_TOP+TS*.1,W,this.ROAD_TOP+TS*.1);
-    markings.lineBetween(0,this.ROAD_BOT-TS*.1,W,this.ROAD_BOT-TS*.1);
 
     const upperY = this.ROAD_TOP + (this.ROAD_MID - this.ROAD_TOP) * 0.55;
     const lowerY = this.ROAD_MID + (this.ROAD_BOT - this.ROAD_MID) * 0.45;
@@ -970,9 +960,6 @@ class GameScene extends Phaser.Scene {
     this.scenery.add(this.add.text(W/2,this.ROAD_TOP-this.SHOULDER_H-TS*.32,'LEXINGTON RESERVOIR',
       {fontFamily:'Inter',fontSize:Math.max(10,TS*.28)+'px',fontStyle:'700',color:'#c5ecf0',stroke:'#102e38',strokeThickness:3})
       .setOrigin(.5).setDepth(-3));
-
-    markings.lineStyle(Math.max(2,TS*.045),0xe7bb56,.76);
-    for(let x=0;x<W;x+=TS*1.4) markings.lineBetween(x,this.ROAD_MID,x+TS*.7,this.ROAD_MID);
   }
 
   resizeBoard(gameSize){
@@ -1010,9 +997,11 @@ class GameScene extends Phaser.Scene {
     });
     this.cleanerSp.setPosition(this.cleanerSp.x*xScale,mapY(this.cleanerSp.y)).setDisplaySize(TS*2,TS*2);
     if(this.cleanerState==='cleaning'&&this.cleanerTarget?.sprite.active){
-      this.cleanerSp.x=this.cleanerTarget.sprite.x+(this.cleanerSp.flipX?1:-1)*TS*.65;
+      const stop=this.pickupPosition(this.cleanerTarget.sprite);
+      this.cleanerSp.setPosition(stop.x,stop.y);
     }
 
+    this.cleanerShadow.setPosition(this.cleanerSp.x,this.cleanerSp.y).setDisplaySize(TS,TS*.18);
     this.drawBoard();
     const fs=Math.max(13,TS*.4);
     this.hudBar.setSize(W,fs*1.9);
@@ -1054,12 +1043,17 @@ class GameScene extends Phaser.Scene {
     this.vehicles.add(v);
   }
 
+  showCurledNewt(){
+    const size=this.TS*.48;
+    return this.add.image(this.newt.x,this.newt.y,'splat').setDisplaySize(size,size).setDepth(1);
+  }
+
   onTutorialHit() {
     if(!this.newtAlive||this.invulnerable) return;
     sfx('hit'); vibrate([40,30,80]);
     this.cameras.main.shake(180,.012);
     this.cameras.main.flash(160,255,60,60);
-    const sp=this.add.image(this.newt.x,this.newt.y,'splat').setDepth(1).setAlpha(.85);
+    const sp=this.showCurledNewt();
     this.time.delayedCall(1500, () => sp.destroy());
     
     this.newtAlive=false;
@@ -1200,8 +1194,7 @@ class GameScene extends Phaser.Scene {
     sfx('hit'); vibrate([40,30,80]);
     this.cameras.main.shake(180,.012);
     this.cameras.main.flash(160,255,60,60);
-    const sp=this.add.image(this.newt.x,this.newt.y,'splat').setDepth(1).setAlpha(.85);
-    const stain={sprite:sp};
+    const stain={sprite:this.showCurledNewt()};
     this.splats.push(stain);
     if(this.cleanerState==='idle') this.activateCleaner(stain);
     this.newtAlive=false;
@@ -1251,62 +1244,89 @@ class GameScene extends Phaser.Scene {
     });
   }
 
-  activateCleaner(stain){
-    if(!stain||!stain.sprite||!stain.sprite.active) return;
-    this.cleanerTarget=stain;
-    this.cleanerState='entering';
-    const fromLeft=stain.sprite.x < this.scale.width/2;
-    this.cleanerSp.setVisible(true).play('volunteer_walk');
-    this.cleanerSp.x=fromLeft ? -this.TS*2 : this.scale.width+this.TS*2;
-    this.cleanerSp.y=this.ROAD_BOT+this.SHOULDER_H*.7;
-    this.cleanerSp.setFlipX(!fromLeft);
+  // The blade is 90px ahead and 18px above the boots in the kneeling pose.
+  pickupPosition(target){
+    const scale=this.cleanerSp.displayWidth/256;
+    return {x:target.x+(this.cleanerSp.flipX ? 90 : -90)*scale,y:target.y+18*scale};
   }
 
-  updateCleaner(time,dt){
+  activateCleaner(stain){
+    if(!stain?.sprite?.active) return;
+    this.cleanerTarget=stain;
+    this.cleanerState='entering';
+    const fromLeft=stain.sprite.x < this.boardWidth/2;
+    const x=fromLeft ? -this.TS*2 : this.boardWidth+this.TS*2;
+    // Enter closer to the target lane for pickups near the edge, avoiding a sideways slide.
+    const y=Math.min(this.ROAD_BOT+this.SHOULDER_H*.7,stain.sprite.y+Math.abs(stain.sprite.x-x)*.55);
+    this.cleanerSp.setPosition(x,y).setVisible(true).setFlipX(!fromLeft);
+    this.cleanerShadow.setPosition(x,y).setVisible(true);
+    this.startStride('volunteer_walk');
+  }
+
+  startStride(key){
+    // Advance these poses by distance. The stationary kneel uses Phaser's clock.
+    this.cleanerDistance=0;
+    this.cleanerSpeed=0;
+    this.cleanerSp.play({key,startFrame:2,timeScale:0});
+  }
+
+  updateCleaner(dt){
     if(this.cleanerState==='idle') return;
     const worker=this.cleanerSp;
-    const speed=this.TS*2.4*dt;
-    if(this.cleanerState==='entering'){
-      if(!this.cleanerTarget||!this.cleanerTarget.sprite||!this.cleanerTarget.sprite.active){
-        this.cleanerState='exiting';
-        return;
-      }
-      // Stand beside the stain so the scraper reaches it while kneeling.
-      const tx=this.cleanerTarget.sprite.x+(worker.flipX?1:-1)*this.TS*.65;
-      const ty=this.cleanerTarget.sprite.y;
-      const dx=tx-worker.x, dy=ty-worker.y;
-      if(Math.hypot(dx,dy)<Math.max(speed*3,this.TS*.35)){
-        worker.setPosition(tx,ty).play('volunteer_peel');
-        this.cleanerState='cleaning';
-        return;
-      }
-      worker.x+=Math.sign(dx)*Math.min(Math.abs(dx),speed);
-      worker.y+=Math.sign(dy)*Math.min(Math.abs(dy),speed*.75);
-    } else if(this.cleanerState==='cleaning'){
-      // Remove the road stain as the lifting pose raises the recovered newt.
-      if(worker.frame.name>=13&&this.cleanerTarget?.sprite.active){
-        this.cleanerTarget.sprite.destroy();
-        this.splats=this.splats.filter(item=>item!==this.cleanerTarget&&item.sprite.active);
+    const target=this.cleanerTarget?.sprite;
+    if(this.cleanerState==='cleaning'){
+      if(worker.frame.name>=13&&target?.active){
+        target.destroy();
+        this.splats=this.splats.filter(item=>item.sprite.active);
       }
       if(!worker.anims.isPlaying){
         this.cleanerTarget=null;
         this.cleanerState='exiting';
-        worker.play('volunteer_walk');
+        worker.setFlipX(worker.x<this.boardWidth/2);
+        this.startStride('volunteer_carry');
       }
-    } else if(this.cleanerState==='exiting'){
-      const exitLeft=worker.x < this.scale.width/2;
-      const tx=exitLeft ? -this.TS*2 : this.scale.width+this.TS*2;
-      const ty=this.ROAD_BOT+this.SHOULDER_H*.7;
-      const dx=tx-worker.x, dy=ty-worker.y;
-      if(Math.hypot(dx,dy)<Math.max(speed*3,this.TS*.4)){
-        worker.stop().setFrame(0).setVisible(false);
-        this.cleanerState='idle';
-        if(this.splats.length) this.activateCleaner(this.splats[0]);
-        return;
-      }
-      worker.x+=Math.sign(dx)*Math.min(Math.abs(dx),speed);
-      worker.y+=Math.sign(dy)*Math.min(Math.abs(dy),speed*.75);
-      worker.setFlipX(dx<0);
+      return;
+    }
+
+    if(this.cleanerState==='entering'&&!target?.active){
+      this.cleanerState='exiting';
+      worker.setFlipX(worker.x<this.boardWidth/2);
+    }
+    const entering=this.cleanerState==='entering';
+    const stop=entering ? this.pickupPosition(target) : {
+      x:worker.flipX ? -2*this.TS : this.boardWidth+2*this.TS,
+      y:this.ROAD_BOT+this.SHOULDER_H*.7
+    };
+    const dx=stop.x-worker.x;
+    const dy=entering ? stop.y-worker.y : Math.min(stop.y-worker.y,Math.abs(dx)*.55);
+    const remaining=Math.hypot(dx,dy);
+    // Accelerate from rest, then shorten the last step without snapping to the target.
+    const speedLimit=entering ? Math.min(1.8,Math.sqrt(10*remaining/this.TS)) : 1.65;
+    this.cleanerSpeed=Math.min(speedLimit,this.cleanerSpeed+dt*6);
+    const travel=Math.min(remaining,this.cleanerSpeed*this.TS*dt);
+    if(remaining>0){
+      worker.x+=dx*travel/remaining;
+      worker.y+=dy*travel/remaining;
+      this.cleanerShadow.setPosition(worker.x,worker.y);
+    }
+    if(travel<remaining){
+      // Two steps per cycle, each just under half the volunteer's standing height.
+      const frames=worker.anims.currentAnim.frames;
+      // Frame 2 has the feet together. Count back from it on approach and
+      // forward from it on departure, in tile units so rotation preserves cadence.
+      this.cleanerDistance+=travel/this.TS;
+      const distance=entering ? (travel-remaining)/this.TS : this.cleanerDistance;
+      const offset=Math.round(distance/1.65*frames.length);
+      const pose=frames[Phaser.Math.Wrap(2+offset,0,frames.length)];
+      if(worker.anims.currentFrame!==pose) worker.anims.setCurrentFrame(pose);
+    } else if(entering){
+      this.cleanerState='cleaning';
+      worker.play({key:'volunteer_peel',timeScale:1});
+    } else {
+      worker.stop().setVisible(false);
+      this.cleanerShadow.setVisible(false);
+      this.cleanerState='idle';
+      if(this.splats.length) this.activateCleaner(this.splats[0]);
     }
   }
 
@@ -1388,7 +1408,7 @@ class GameScene extends Phaser.Scene {
   update(time,delta){
     const W=this.scale.width, TS=this.TS, dt=delta/1000;
     if(this.isOver){
-      this.updateCleaner(time,dt);
+      this.updateCleaner(dt);
       return;
     }
 
@@ -1497,7 +1517,7 @@ class GameScene extends Phaser.Scene {
       }
     }
 
-    this.updateCleaner(time,dt);
+    this.updateCleaner(dt);
   }
 }
 
@@ -1511,6 +1531,7 @@ function launchGame(){
     width:document.getElementById('game-wrapper').clientWidth,
     height:document.getElementById('game-wrapper').clientHeight,
     backgroundColor:'#0f1419',
+    loader:{maxParallelDownloads:4},
     physics:{default:'arcade',arcade:{debug:false,gravity:{y:0}}},
     scale:{mode:Phaser.Scale.RESIZE,autoCenter:Phaser.Scale.CENTER_BOTH},
     scene:[GameScene],
