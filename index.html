@@ -28,14 +28,14 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0f1419;font-family:
   inset:auto max(.75rem,env(safe-area-inset-right)) max(.75rem,env(safe-area-inset-bottom))
     max(.75rem,env(safe-area-inset-left));
 }
-.move-group { display:flex; gap:.5rem; }
+.move-group { display:flex; gap:.5rem; pointer-events:auto; touch-action:none; }
 .move-group button {
   width:clamp(2.8rem,12vw,3.5rem); height:clamp(2.8rem,12vw,3.5rem);
-  display:grid; place-items:center; pointer-events:auto; touch-action:manipulation;
+  display:grid; place-items:center; touch-action:none;
   border:1px solid #a5ac8a; border-radius:12px; background:#142017eb; color:#fff4db;
   font:700 1.5rem/1 system-ui,sans-serif; cursor:pointer;
 }
-.move-group button:active { background:#ffc47b; color:#142017; }
+.move-group button:active { background:#ffdb9e; color:#142017; transform:translateY(2px); }
 
 /* ─── title screen ─── */
 #splash {
@@ -69,6 +69,9 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0f1419;font-family:
   max-width:22rem; color:#ecdfc8; line-height:1.55; font-size:clamp(.9rem,1.45vw,1.14rem);
 }
 .title-actions { display:flex; flex-wrap:wrap; gap:.65rem; margin:1.4rem 0 .95rem; }
+#loading { display:none; align-items:center; height:44px; color:#ffc47b; font-weight:700; }
+#splash[aria-busy] #loading { display:flex; }
+#splash[aria-busy] .title-button, #splash[aria-busy] .player-details { display:none; }
 .title-button, #tutBtn {
   border:1px solid #ffc47b; border-radius:7px;
   background:#ffc47b; color:#171c13;
@@ -150,7 +153,10 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0f1419;font-family:
 #tutorial[data-step="5"] #tutBtn:hover { background:#ffdb9e; }
 
 @media (orientation:portrait) {
-  #splash { justify-content:flex-start; padding-top:clamp(11rem,44svh,28rem); }
+  #splash {
+    justify-content:flex-start; padding-top:clamp(11rem,44svh,28rem);
+    padding-bottom:calc(1rem + env(safe-area-inset-bottom));
+  }
   .cover-art { height:60%; object-position:98% center; }
   #splash::before {
     background:linear-gradient(0deg,#101913 37%,rgba(16,25,19,.84) 48%,transparent 72%);
@@ -163,7 +169,33 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0f1419;font-family:
   .tut-card { column-gap:.55rem; }
   .tut-visual { width:2.75rem; height:2.75rem; }
   .tut-art { scale:.83; }
-  #tutBtn { padding-inline:.52rem; }
+  #tutBtn { padding-inline:.52rem; min-height:44px; }
+  #tutorial:not([hidden]) ~ #fsBtn { display:none; }
+}
+@media (orientation:portrait) and (max-width:600px) {
+  #touchControls:not([hidden]) {
+    --pad:clamp(50px,min(16vw,8svh),66px);
+    align-items:center;
+    bottom:calc(env(safe-area-inset-bottom) + clamp(20px,5svh,56px));
+    left:calc(env(safe-area-inset-left) + 5vw);
+    right:calc(env(safe-area-inset-right) + 10vw);
+  }
+  .move-group:last-child { flex-direction:column-reverse; }
+  .move-group button {
+    width:var(--pad); height:var(--pad); border-radius:30%;
+    box-shadow:0 3px 8px #08130880,inset 0 1px #fff2;
+    font-size:1.9rem;
+  }
+  .move-group:last-child button { width:calc(var(--pad) * 1.2); }
+  .move-group button[data-y="-1"]:not(:active) {
+    color:#142017; background:#ffc47b; border-color:#ffdb9e;
+  }
+  #tutText { font-size:.82rem; }
+}
+@media (orientation:portrait) and (max-width:360px), (orientation:portrait) and (max-height:650px) {
+  #splash { padding-top:37svh; }
+  .tut-visual { display:none; }
+  .tut-card { grid-template-columns:1fr auto; padding:.55rem; }
 }
 @media (max-height:550px) and (orientation:landscape) {
   #splash { padding:1.1rem 5vw 2.15rem; }
@@ -209,6 +241,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0f1419;font-family:
     <h1 id="gameTitle">Newt <em>Crosser</em></h1>
     <p class="title-description">Guide a California newt across a busy road to Lexington Reservoir.</p>
     <div class="title-actions">
+      <span id="loading" role="status">Loading the crossing…</span>
       <button class="title-button" id="playBtn" type="button">Play <span aria-hidden="true">→</span></button>
       <button class="title-button" id="practiceBtn" type="button">How to play</button>
     </div>
@@ -365,7 +398,7 @@ const lessonPrompts = [
   ['Move forward', 'Swipe up, tap ↑, or use the up arrow key.'],
   ['Steer left and right', 'Swipe sideways or use ← and → to move along the shoulder.'],
   ['Wait for a gap', 'Watch the car. When your lane is clear, move toward the water.'],
-  ['Reach the reservoir', 'Keep moving up until your newt reaches the shore.'],
+  ['Reach the reservoir', 'Hold ↑ or keep swiping up to reach the shore.'],
   ['Crossing complete', 'Your newt made it to Lexington Reservoir.'],
 ];
 
@@ -398,7 +431,7 @@ function beginRun(practice){
   practiceRequested=practice;
   playerName=nameIn.value.trim();
   ensureAudio(); resumeAudio();
-  splash.inert=true;
+  splash.setAttribute('aria-busy','true');
   startSelectedMode();
 }
 
@@ -411,8 +444,27 @@ tutBtn.addEventListener('click',()=>{
   startSelectedMode();
 });
 touchControls.querySelectorAll('button').forEach(button=>{
-  button.addEventListener('click',()=>{
-    window._game?.scene.getScene('Game').step(Number(button.dataset.x),Number(button.dataset.y));
+  const dx=Number(button.dataset.x), dy=Number(button.dataset.y);
+  button.addEventListener('pointerdown',e=>{
+    if(e.button!==0) return;
+    const scene=window._game.scene.getScene('Game');
+    if(!scene.newtAlive||scene.isOver) return;
+    button.setPointerCapture(e.pointerId);
+    scene.heldMove={id:e.pointerId,dx,dy,next:scene.time.now+300};
+    scene.step(dx,dy);
+  });
+  const release=e=>{
+    const scene=window._game.scene.getScene('Game');
+    if(scene.heldMove?.id===e.pointerId) scene.heldMove=null;
+  };
+  button.addEventListener('lostpointercapture',release);
+  button.addEventListener('pointermove',e=>{
+    if(!button.hasPointerCapture(e.pointerId)) return;
+    if(document.elementFromPoint(e.clientX,e.clientY)!==button) release(e);
+  });
+  button.addEventListener('click',e=>{
+    // Keyboard and assistive activation have no preceding pointer press.
+    if(e.detail===0) window._game.scene.getScene('Game').step(dx,dy);
   });
 });
 fsBtn.addEventListener('click',()=>{ if(isFullscreen()) document.exitFullscreen?.(); else goFullscreen(); });
@@ -702,6 +754,7 @@ class GameScene extends Phaser.Scene {
 
   create(){
     const W=this.scale.width, H=this.scale.height;
+    touchControls.hidden = navigator.maxTouchPoints===0&&!matchMedia('(any-pointer:coarse)').matches;
     this.layoutBoard(W,H);
     const TS=this.TS;
 
@@ -866,39 +919,29 @@ class GameScene extends Phaser.Scene {
     this.input.keyboard.on('keydown-ENTER',()=>this.replayIfReady());
 
     /* input — touch / pointer */
-    let sx=0,sy=0,st=0,muteHit=false;
-    let gestureWidth, gestureHeight;
     this.input.on('pointerdown',p=>{
-      /* ignore taps on the mute button area */
-      muteHit = this.muteBt.visible && this.muteBt.getBounds().contains(p.x,p.y);
-      if(this.isOver) return;
-      sx=p.x; sy=p.y; st=this.time.now;
-      gestureWidth=this.boardWidth;
-      gestureHeight=this.boardHeight;
+      if(this.isOver||!this.newtAlive||this.gesture) return;
+      if(this.muteBt.visible && this.muteBt.getBounds().contains(p.x,p.y)) return;
+      this.gesture={id:p.id,x:p.x,y:p.y,start:this.time.now};
     });
-    this.input.on('pointerup',p=>{
-      if(this.isOver||muteHit||gestureWidth!==this.boardWidth||gestureHeight!==this.boardHeight) return;
-      const dx=p.x-sx, dy=p.y-sy, dist=Math.sqrt(dx*dx+dy*dy);
-      const SWIPE=Math.max(15,this.TS*.35);
-      if(dist>SWIPE){
-        if(Math.abs(dx)>Math.abs(dy)) this.step(dx>0?1:-1,0);
-        else this.step(0,dy>0?1:-1);
-      } else if(this.time.now-st<350){
-        if(!this.newtAlive) return;
-        const ndx=p.x-this.newt.x, ndy=p.y-this.newt.y;
-        if(Math.abs(ndx)>Math.abs(ndy)) this.step(ndx>0?1:-1,0);
-        else this.step(0,ndy>0?1:-1);
-      }
+    this.input.on('pointermove',p=>this.readGesture(p,false));
+    this.input.on('pointerup',p=>this.readGesture(p,true));
+    this.input.on('pointerupoutside',p=>{
+      if(this.gesture?.id===p.id) this.gesture=null;
     });
+    const cancel=()=>this.cancelMovement();
+    window.addEventListener('blur',cancel);
+    document.addEventListener('visibilitychange',cancel);
 
     /* baseline difficulty drift */
     this.time.addEvent({delay:30000,loop:true,callback:()=>{
       if(!this.isOver && !this.isTutorial) this.diff=Math.min(3.5,this.diff+.08);
     }});
 
+    splash.inert=true;
+    splash.removeAttribute('aria-busy');
     if (this.isTutorial) this.startTutorialMode();
     window._game = this.game;
-    touchControls.hidden = navigator.maxTouchPoints===0&&!matchMedia('(any-pointer:coarse)').matches;
     this.scale.on(Phaser.Scale.Events.RESIZE,this.resizeBoard,this);
     // WebKit can resize the container before Phaser updates the game size.
     const boardResize=new ResizeObserver(()=>{
@@ -909,6 +952,9 @@ class GameScene extends Phaser.Scene {
     });
     boardResize.observe(this.scale.parent);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN,()=>{
+      cancel();
+      window.removeEventListener('blur',cancel);
+      document.removeEventListener('visibilitychange',cancel);
       boardResize.disconnect();
       this.scale.off(Phaser.Scale.Events.RESIZE,this.resizeBoard,this);
     });
@@ -918,8 +964,14 @@ class GameScene extends Phaser.Scene {
     this.boardWidth=W;
     this.boardHeight=H;
     this.TS=Math.max(24,Math.min(W,H)/11);
-    const roadH=Math.min(H*.48,this.TS*5.3);
     this.ROAD_MID=H*.5-Math.max(0,H-W)*.06;
+    if(!touchControls.hidden && matchMedia('(orientation:portrait) and (max-width:600px)').matches){
+      const room=touchControls.getBoundingClientRect().top-this.scale.parent.getBoundingClientRect().top;
+      this.TS=Math.min(W/10,room/13);
+      // Leave space below the road for the starting trail, newt and a small gap.
+      this.ROAD_MID=Math.min(this.ROAD_MID,room-this.TS*5.6);
+    }
+    const roadH=Math.min(H*.48,this.TS*5.3);
     this.ROAD_TOP=this.ROAD_MID-roadH/2;
     this.ROAD_BOT=this.ROAD_MID+roadH/2;
     this.SHOULDER_H=this.TS*.7;
@@ -967,6 +1019,7 @@ class GameScene extends Phaser.Scene {
   resizeBoard(gameSize){
     const {width:W,height:H}=gameSize;
     if(!W||!H||(W===this.boardWidth&&H===this.boardHeight)) return;
+    this.cancelMovement();
     const oldWidth=this.boardWidth, oldTile=this.TS;
     const oldTop=this.ROAD_TOP, oldBottom=this.ROAD_BOT, oldSpawn=this.SPAWN_Y;
     this.layoutBoard(W,H);
@@ -1062,6 +1115,7 @@ class GameScene extends Phaser.Scene {
 
   onTutorialHit() {
     if(!this.newtAlive||this.invulnerable) return;
+    this.cancelMovement();
     sfx('hit'); vibrate([40,30,80]);
     this.cameras.main.shake(180,.012);
     this.cameras.main.flash(160,255,60,60);
@@ -1090,6 +1144,7 @@ class GameScene extends Phaser.Scene {
   }
 
   onTutorialCross() {
+    this.cancelMovement();
     this.isTutorial = false;
     
     sfx('level'); vibrate(15);
@@ -1131,11 +1186,44 @@ class GameScene extends Phaser.Scene {
   }
 
   /* ── movement ── */
+  cancelMovement(){
+    this.gesture=null;
+    this.heldMove=null;
+    this.pendingMove=null;
+  }
+
+  readGesture(p,released){
+    const start=this.gesture;
+    if(!start||start.id!==p.id) return;
+    if(released||p.wasCanceled) this.gesture=null;
+    if(p.wasCanceled) return;
+    let dx=p.x-start.x, dy=p.y-start.y;
+    if(Math.hypot(dx,dy)>Math.max(12,this.TS*.35)){
+      // Commit one step as soon as the flick has a direction.
+      this.gesture=null;
+    } else {
+      if(!released||this.time.now-start.start>=350) return;
+      dx=p.x-this.newt.x;
+      dy=p.y-this.newt.y;
+    }
+    if(Math.abs(dx)>Math.abs(dy)) this.step(Math.sign(dx),0);
+    else if(dy) this.step(0,Math.sign(dy));
+  }
+
   step(dx,dy){
     if(!this.newtAlive||this.isOver) return;
     if(this.isTutorial && ((this.tutorialStep===1 && dy>=0) || (this.tutorialStep===2 && !dx))) return;
     const now=this.time.now;
-    if(now-this.lastStep<85) return;
+    // Keep one quick follow-up tap while the previous step finishes.
+    if(now-this.lastStep<85){
+      this.pendingMove={dx,dy};
+      return;
+    }
+    this.pendingMove=null;
+    if(this.moveTween?.isPlaying()){
+      this.moveTween.stop();
+      this.newt.setPosition(this.moveTarget.x,this.moveTarget.y);
+    }
     this.lastStep=now;
     const TS=this.TS, W=this.scale.width, H=this.scale.height;
     let nx=Phaser.Math.Clamp(this.newt.x+dx*TS,TS*.6,W-TS*.6);
@@ -1203,6 +1291,7 @@ class GameScene extends Phaser.Scene {
   /* ── collision ── */
   onHit(){
     if(!this.newtAlive||this.invulnerable) return;
+    this.cancelMovement();
     sfx('hit'); vibrate([40,30,80]);
     this.cameras.main.shake(180,.012);
     this.cameras.main.flash(160,255,60,60);
@@ -1250,6 +1339,7 @@ class GameScene extends Phaser.Scene {
 
   /* ── reset newt ── */
   resetNewt(){
+    this.cancelMovement();
     const W=this.scale.width;
     this.tweens.killTweensOf(this.newt);
     this.newt.stop().setFrame(0).setPosition(W/2,this.SPAWN_Y).setVisible(true).setAlpha(1);
@@ -1501,6 +1591,13 @@ class GameScene extends Phaser.Scene {
     if(this.isOver){
       this.updateCleaner(dt);
       return;
+    }
+
+    if(this.pendingMove && time-this.lastStep>=85){
+      this.step(this.pendingMove.dx,this.pendingMove.dy);
+    } else if(this.heldMove && time>=this.heldMove.next){
+      this.heldMove.next=time+155;
+      this.step(this.heldMove.dx,this.heldMove.dy);
     }
 
     /* newt rotation */

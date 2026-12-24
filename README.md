@@ -6,8 +6,9 @@ Help the newts safely cross Alma Bridge Road!
 
 - Objective: Get the newt from the bottom to the top without getting hit.
 - Controls:
-  - Keyboard: Arrow keys to move. P to pause/resume. Enter selects Play Again after Game Over.
-  - Mobile: Swipe to move, or tap the on‑screen arrow buttons. Tap ▶ in the top‑left to pause/resume.
+  - Use the arrow keys or WASD to move. Press Enter to play again after Game Over.
+  - On a phone, swipe or tap an arrow for one step. Hold an arrow to keep moving. Lift your thumb or slide off the button to stop.
+  - In portrait, steer left and right with your left thumb. Use your right thumb to cross or back up. You can also swipe in the space between the buttons.
   - Game Over: Choose Play Again for a fresh run or Home to return to the start screen.
 
 ## Scoring and Lives
@@ -19,7 +20,7 @@ Help the newts safely cross Alma Bridge Road!
 ## Tips
 
 - Watch traffic direction and speed; trucks are slower but longer, motorcycles are quick.
-- You can pause anytime to take a breather.
+- Wait on the shoulder until you see a gap in traffic.
 
 ## Run locally
 

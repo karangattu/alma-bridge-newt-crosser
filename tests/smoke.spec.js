@@ -238,6 +238,121 @@ test('allows skipping practice into normal traffic', async ({ page }) => {
 test.describe('touch play', () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
 
+  async function touchDriver(page) {
+    const session = await page.context().newCDPSession(page);
+    return (type, ...touchPoints) => session.send('Input.dispatchTouchEvent', { type, touchPoints });
+  }
+
+  async function arrowCenter(page, direction) {
+    const box = await page.getByRole('button', { name: 'Move ' + direction }).boundingBox();
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  }
+
+  test('keeps the newt, practice instructions and thumb controls apart on small phones', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'How to play' }).tap();
+    await expect(page.locator('#touchControls')).toBeVisible();
+    const up = await arrowCenter(page, 'up');
+    const down = await arrowCenter(page, 'down');
+    const left = await arrowCenter(page, 'left');
+    const right = await arrowCenter(page, 'right');
+    expect(up.x).toBe(down.x);
+    expect(up.y).toBeLessThan(down.y);
+    expect(left.y).toBe(right.y);
+    expect(left.x).toBeLessThan(right.x);
+    expect(right.x).toBeLessThan(160);
+    expect(up.x).toBeGreaterThan(160);
+    const bounds = await page.evaluate(() => {
+      const s = window._game.scene.getScene('Game');
+      return { road: s.ROAD_TOP, newt: s.newt.getBounds().bottom };
+    });
+    const card = await page.locator('#tutorial').boundingBox();
+    expect(card.y + card.height).toBeLessThan(bounds.road);
+    for (const button of await page.locator('#touchControls button').all()) {
+      const box = await button.boundingBox();
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(48);
+      expect(box.y).toBeGreaterThan(bounds.newt);
+      expect(box.y + box.height).toBeLessThan(550);
+    }
+  });
+
+  test('moves during a swipe, consumes it once and ignores a cancelled tap', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Play', exact: true }).tap();
+    await expect(page.locator('#touchControls')).toBeVisible();
+    const touch = await touchDriver(page);
+    const steps = () => page.evaluate(() => {
+      const s = window._game.scene.getScene('Game');
+      return (s.SPAWN_Y - s.newt.y) / s.TS;
+    });
+    await touch('touchStart', { x: 195, y: 730 });
+    await touch('touchMove', { x: 195, y: 690 });
+    await expect.poll(steps).toBeCloseTo(1);
+    await touch('touchMove', { x: 195, y: 620 });
+    await touch('touchEnd');
+    await touch('touchStart', { x: 195, y: 300 });
+    await touch('touchCancel');
+    await page.waitForFunction(() => {
+      const s = window._game.scene.getScene('Game');
+      return s.time.now - s.lastStep > 350;
+    });
+    expect(await steps()).toBeCloseTo(1);
+  });
+
+  test('holds to cross, stops on cancellation and waits for a new press after scoring', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Play', exact: true }).tap();
+    await expect(page.locator('#touchControls')).toBeVisible();
+    await page.evaluate(() => window._game.scene.getScene('Game').vehicles.clear(true, true));
+    const touch = await touchDriver(page);
+    const up = await arrowCenter(page, 'up');
+    await touch('touchStart', up);
+    await page.waitForFunction(() => {
+      const s = window._game.scene.getScene('Game');
+      return s.newt.y <= s.ROAD_BOT;
+    });
+    await touch('touchCancel');
+    await page.waitForFunction(() => {
+      const s = window._game.scene.getScene('Game');
+      return s.time.now - s.lastStep > 350;
+    });
+    expect(await page.evaluate(() => window._game.scene.getScene('Game').score)).toBe(0);
+    await touch('touchStart', up);
+    await page.waitForFunction(() => {
+      const s = window._game.scene.getScene('Game');
+      return s.score === 1 && s.time.now - s.lastStep > 350;
+    });
+    await touch('touchEnd');
+    expect(await page.evaluate(() => {
+      const s = window._game.scene.getScene('Game');
+      return s.newt.y === s.SPAWN_Y;
+    })).toBe(true);
+  });
+
+  test('switches thumbs without dropping the next step or resuming the first hold', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Play', exact: true }).tap();
+    await expect(page.locator('#touchControls')).toBeVisible();
+    const touch = await touchDriver(page);
+    const up = { ...await arrowCenter(page, 'up'), id: 1 };
+    const left = { ...await arrowCenter(page, 'left'), id: 2 };
+    await touch('touchStart', up);
+    await touch('touchStart', up, left);
+    await touch('touchMove', up, { ...left, x: 195 });
+    await page.waitForFunction(() => {
+      const s = window._game.scene.getScene('Game');
+      return Number.isFinite(s.lastStep) && s.time.now - s.lastStep > 400;
+    });
+    await touch('touchEnd');
+    const offset = await page.evaluate(() => {
+      const s = window._game.scene.getScene('Game');
+      return [(s.newt.x - s.boardWidth / 2) / s.TS, (s.newt.y - s.SPAWN_Y) / s.TS];
+    });
+    expect(offset[0]).toBeCloseTo(-1);
+    expect(offset[1]).toBeCloseTo(-1);
+  });
+
   test('supports portrait touch controls and keeps the crossing on rotation', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'Newt Crosser', level: 1 })).toBeVisible();
@@ -289,11 +404,10 @@ test.describe('touch play', () => {
       const scene = window._game.scene.getScene('Game');
       return scene.time.now - scene.lastStep;
     })).toBeGreaterThan(85);
-    const session = await page.context().newCDPSession(page);
-    const dispatch = (type, touchPoints) => session.send('Input.dispatchTouchEvent', { type, touchPoints });
-    await dispatch('touchStart', [{ x: 400, y: 326 }]);
-    await dispatch('touchMove', [{ x: 340, y: 326 }]);
-    await dispatch('touchEnd', []);
+    const touch = await touchDriver(page);
+    await touch('touchStart', { x: 400, y: 326 });
+    await touch('touchMove', { x: 340, y: 326 });
+    await touch('touchEnd');
 
     await expect(page.locator('#tutTitle')).toHaveText('Wait for a gap');
     await expect(page.locator('#tutTitle')).toHaveText('Reach the reservoir');
