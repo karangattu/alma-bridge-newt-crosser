@@ -825,6 +825,8 @@ class GameScene extends Phaser.Scene {
         frameRate:6, repeat:0
       });
     }
+    this.cleanerRoute=null;
+    this.trafficRefreshPending=false;
     this.splats=[];
     this.cleanerSp=this.add.sprite(0,0,'volunteer_sheet')
       .setDisplaySize(TS*2,TS*2).setOrigin(.5,240/256).setDepth(4).setVisible(false);
@@ -995,12 +997,22 @@ class GameScene extends Phaser.Scene {
     this.splats.forEach(({sprite})=>{
       sprite.setPosition(sprite.x*xScale,mapY(sprite.y)).setScale(sprite.scaleX*tileScale);
     });
-    this.cleanerSp.setPosition(this.cleanerSp.x*xScale,mapY(this.cleanerSp.y)).setDisplaySize(TS*2,TS*2);
-    if(this.cleanerState==='cleaning'&&this.cleanerTarget?.sprite.active){
-      const stop=this.pickupPosition(this.cleanerTarget.sprite);
-      this.cleanerSp.setPosition(stop.x,stop.y);
+    this.cleanerSp.setDisplaySize(TS*2,TS*2);
+    if(this.cleanerRoute){
+      const route=this.cleanerRoute;
+      const span=route.pickup.y-route.shoulder.y;
+      const progress=span ? (this.cleanerSp.y-route.shoulder.y)/span : 0;
+      this.planCleanerRoute(route.x*xScale,mapY(route.y));
+      const {shoulder,pickup,faceLeft}=this.cleanerRoute;
+      if(this.cleanerState==='entering'||this.cleanerState==='exiting'){
+        this.cleanerSp.setPosition(this.cleanerSp.x*xScale,shoulder.y);
+      } else {
+        this.cleanerSp.setFlipX(this.cleanerState==='returning' ? !faceLeft : faceLeft);
+        this.cleanerSp.setPosition(Phaser.Math.Linear(shoulder.x,pickup.x,progress),
+          Phaser.Math.Linear(shoulder.y,pickup.y,progress));
+      }
+      if(this.cleanerInRoad()) this.spaceTraffic(this.vehicles.getChildren());
     }
-
     this.cleanerShadow.setPosition(this.cleanerSp.x,this.cleanerSp.y).setDisplaySize(TS,TS*.18);
     this.drawBoard();
     const fs=Math.max(13,TS*.4);
@@ -1225,7 +1237,12 @@ class GameScene extends Phaser.Scene {
 
     /* difficulty scales with score */
     this.diff=1+this.score*0.09;
-    if(this.score%2===0){ sfx('level'); this.spawnCars(); }
+    if(this.score%2===0){
+      sfx('level');
+      // Don't spawn replacement traffic on top of a rescue in progress.
+      if(this.cleanerInRoad()) this.trafficRefreshPending=true;
+      else this.spawnCars();
+    }
     this.updateHUD();
     this.resetNewt();
     gtag('event','newt_crossed',{event_category:'Game',value:this.score});
@@ -1244,22 +1261,48 @@ class GameScene extends Phaser.Scene {
     });
   }
 
-  // The blade is 90px ahead and 18px above the boots in the kneeling pose.
-  pickupPosition(target){
-    const scale=this.cleanerSp.displayWidth/256;
-    return {x:target.x+(this.cleanerSp.flipX ? 90 : -90)*scale,y:target.y+18*scale};
+  planCleanerRoute(x,y){
+    const TS=this.TS, W=this.boardWidth;
+    const fromLeft=x<W/2;
+    // Near a screen edge, turn back toward the newt to kneel fully in view.
+    const faceLeft=x<TS*1.4||(!fromLeft&&x<W-TS*1.4);
+    const dir=faceLeft ? -1 : 1;
+    const pickup={x:x-dir*TS*90/128,y:y+TS*18/128};
+    const shoulder={
+      x:Phaser.Math.Clamp(pickup.x-dir*TS,TS*.65,W-TS*.65),
+      // The sprite origin is at the boots. Leave headroom below the lower lane.
+      y:y<this.ROAD_MID ? this.ROAD_TOP-TS*.15 : this.ROAD_BOT+TS*1.85
+    };
+    const offscreen={x:fromLeft ? -TS*2 : W+TS*2,y:shoulder.y};
+    // Cover the whole return path, including the scraper and the standing pose.
+    const left=Math.max(0,Math.min(shoulder.x-TS*.85,x-TS*.55));
+    const right=Math.min(W,Math.max(shoulder.x+TS*.85,x+TS*.55));
+    const top=Math.min(shoulder.y,pickup.y)-TS*1.8;
+    const bottom=Math.max(shoulder.y,pickup.y)+TS*.12;
+    this.cleanerRoute={x,y,fromLeft,faceLeft,offscreen,shoulder,pickup,left,right,top,bottom};
+  }
+
+  cleanerInRoad(){
+    return ['approaching','cleaning','returning'].includes(this.cleanerState);
+  }
+
+  // Signed distance from the front bumper to the crossing in travel direction.
+  // Ignore other lanes and vehicles whose rear bumper has already cleared it.
+  cleanerGap(v){
+    const {left,right,top,bottom}=this.cleanerRoute;
+    if(v.y+v.displayHeight/2<top||v.y-v.displayHeight/2>bottom) return Infinity;
+    const gap=(v.dir>0 ? left-v.x : v.x-right)-v.displayWidth/2;
+    return gap<=-(right-left+v.displayWidth) ? Infinity : gap;
   }
 
   activateCleaner(stain){
     if(!stain?.sprite?.active) return;
     this.cleanerTarget=stain;
     this.cleanerState='entering';
-    const fromLeft=stain.sprite.x < this.boardWidth/2;
-    const x=fromLeft ? -this.TS*2 : this.boardWidth+this.TS*2;
-    // Enter closer to the target lane for pickups near the edge, avoiding a sideways slide.
-    const y=Math.min(this.ROAD_BOT+this.SHOULDER_H*.7,stain.sprite.y+Math.abs(stain.sprite.x-x)*.55);
-    this.cleanerSp.setPosition(x,y).setVisible(true).setFlipX(!fromLeft);
-    this.cleanerShadow.setPosition(x,y).setVisible(true);
+    this.planCleanerRoute(stain.sprite.x,stain.sprite.y);
+    const {offscreen,fromLeft}=this.cleanerRoute;
+    this.cleanerSp.setPosition(offscreen.x,offscreen.y).setVisible(true).setFlipX(!fromLeft);
+    this.cleanerShadow.setPosition(offscreen.x,offscreen.y).setVisible(true);
     this.startStride('volunteer_walk');
   }
 
@@ -1273,7 +1316,21 @@ class GameScene extends Phaser.Scene {
   updateCleaner(dt){
     if(this.cleanerState==='idle') return;
     const worker=this.cleanerSp;
+    const route=this.cleanerRoute;
     const target=this.cleanerTarget?.sprite;
+    if(this.cleanerState==='waiting'){
+      this.cleanerWait+=dt;
+      // Look for a natural opening first. In dense traffic, let the current
+      // cars finish passing while the next drivers brake at the crossing.
+      const blocked=this.vehicles.getChildren().some(v=>{
+        const gap=this.cleanerGap(v);
+        return gap<0 || (this.cleanerWait<2 && gap<this.boardWidth*.085*v.baseSpd*this.diff*2);
+      });
+      if(blocked||this.cleanerWait<.3) return;
+      this.cleanerState='approaching';
+      this.startStride('volunteer_walk');
+      return;
+    }
     if(this.cleanerState==='cleaning'){
       if(worker.frame.name>=13&&target?.active){
         target.destroy();
@@ -1281,27 +1338,20 @@ class GameScene extends Phaser.Scene {
       }
       if(!worker.anims.isPlaying){
         this.cleanerTarget=null;
-        this.cleanerState='exiting';
-        worker.setFlipX(worker.x<this.boardWidth/2);
+        this.cleanerState='returning';
+        worker.setFlipX(!route.faceLeft);
         this.startStride('volunteer_carry');
       }
       return;
     }
 
-    if(this.cleanerState==='entering'&&!target?.active){
-      this.cleanerState='exiting';
-      worker.setFlipX(worker.x<this.boardWidth/2);
-    }
-    const entering=this.cleanerState==='entering';
-    const stop=entering ? this.pickupPosition(target) : {
-      x:worker.flipX ? -2*this.TS : this.boardWidth+2*this.TS,
-      y:this.ROAD_BOT+this.SHOULDER_H*.7
-    };
-    const dx=stop.x-worker.x;
-    const dy=entering ? stop.y-worker.y : Math.min(stop.y-worker.y,Math.abs(dx)*.55);
+    const inbound=this.cleanerState==='entering'||this.cleanerState==='approaching';
+    const stop=this.cleanerState==='approaching' ? route.pickup :
+      this.cleanerState==='exiting' ? route.offscreen : route.shoulder;
+    const dx=stop.x-worker.x, dy=stop.y-worker.y;
     const remaining=Math.hypot(dx,dy);
     // Accelerate from rest, then shorten the last step without snapping to the target.
-    const speedLimit=entering ? Math.min(1.8,Math.sqrt(10*remaining/this.TS)) : 1.65;
+    const speedLimit=inbound ? Math.min(1.8,Math.sqrt(10*remaining/this.TS)) : 1.65;
     this.cleanerSpeed=Math.min(speedLimit,this.cleanerSpeed+dt*6);
     const travel=Math.min(remaining,this.cleanerSpeed*this.TS*dt);
     if(remaining>0){
@@ -1315,14 +1365,26 @@ class GameScene extends Phaser.Scene {
       // Frame 2 has the feet together. Count back from it on approach and
       // forward from it on departure, in tile units so rotation preserves cadence.
       this.cleanerDistance+=travel/this.TS;
-      const distance=entering ? (travel-remaining)/this.TS : this.cleanerDistance;
+      const distance=inbound ? (travel-remaining)/this.TS : this.cleanerDistance;
       const offset=Math.round(distance/1.65*frames.length);
       const pose=frames[Phaser.Math.Wrap(2+offset,0,frames.length)];
       if(worker.anims.currentFrame!==pose) worker.anims.setCurrentFrame(pose);
-    } else if(entering){
+    } else if(this.cleanerState==='entering'){
+      this.cleanerState='waiting';
+      this.cleanerWait=0;
+      worker.stop().setFrame(8).setFlipX(route.faceLeft);
+    } else if(this.cleanerState==='approaching'){
       this.cleanerState='cleaning';
       worker.play({key:'volunteer_peel',timeScale:1});
+    } else if(this.cleanerState==='returning'){
+      this.cleanerState='exiting';
+      worker.setFlipX(route.fromLeft);
+      if(this.trafficRefreshPending){
+        this.trafficRefreshPending=false;
+        this.spawnCars();
+      }
     } else {
+      this.cleanerRoute=null;
       worker.stop().setVisible(false);
       this.cleanerShadow.setVisible(false);
       this.cleanerState='idle';
@@ -1405,6 +1467,35 @@ class GameScene extends Phaser.Scene {
   /* ─────────────────────────────────────────────────────────
      UPDATE
      ───────────────────────────────────────────────────────── */
+  spaceTraffic(vehs){
+    const TS=this.TS, crossing=this.cleanerInRoad();
+    /* enforce a hard, non-overlapping gap between vehicles in the same lane */
+    const byLane=new Map();
+    vehs.forEach(v=>{
+      if(!v||!v.active||v.isTutorialCar) return;
+      const key=Math.round(v.y/TS);
+      if(!byLane.has(key)) byLane.set(key,[]);
+      byLane.get(key).push(v);
+    });
+    byLane.forEach(list=>{
+      const dir=list[0].dir;
+      list.sort((a,b)=>dir*(b.x-a.x));
+      for(let i=0;i<list.length;i++){
+        const lead=list[i-1], car=list[i];
+        if(lead){
+          const desired=TS*((lead.wm+car.wm)/2+1.4);
+          if((lead.x-car.x)*dir<desired) car.x=lead.x-dir*desired;
+        }
+        // Rotation can squeeze a queue into the path. Keep the crossing clear
+        // before placing the next follower, even if it has to wait off screen.
+        if(crossing){
+          const gap=this.cleanerGap(car);
+          if(gap<0) car.x+=dir*(gap-TS*.05);
+        }
+      }
+    });
+  }
+
   update(time,delta){
     const W=this.scale.width, TS=this.TS, dt=delta/1000;
     if(this.isOver){
@@ -1421,6 +1512,7 @@ class GameScene extends Phaser.Scene {
 
     /* move vehicles with following behavior */
     const baseSpd=W*.085;
+    const yielding=this.cleanerInRoad()||(this.cleanerState==='waiting'&&this.cleanerWait>=2);
     const vehs=this.vehicles.children.getArray();
     vehs.forEach(v=>{ if(v&&v.active) v.spd=v.baseSpd; });
     vehs.forEach(v=>{
@@ -1429,12 +1521,12 @@ class GameScene extends Phaser.Scene {
       let minFollow=TS*2.6;
       let nearestDist=Infinity;
       const vWidth=TS*v.wm;
-      const wrapW=W+vWidth*2;
       vehs.forEach(o=>{
         if(!o||!o.active||o===v) return;
         if(Math.abs(o.y-v.y)>TS*.6) return;
-        let gap=v.dir>0?(o.x-v.x):(v.x-o.x);
-        gap=((gap%wrapW)+wrapW)%wrapW;
+        // A queue can extend off-screen. Only brake for actual leaders,
+        // otherwise its tail can stop the driver clearing the crossing.
+        const gap=(o.x-v.x)*v.dir;
         const desiredGap=(TS*v.wm+TS*o.wm)/2+TS*1.4;
         if(gap>0 && gap < desiredGap*1.6 && gap<nearestDist){
           nearestDist=gap;
@@ -1444,6 +1536,16 @@ class GameScene extends Phaser.Scene {
       if(nearestDist<minFollow){
         /* slow down (or stop) so the gap can open up again */
         v.spd=v.baseSpd*Math.max(0, nearestDist/minFollow);
+      }
+      if(yielding){
+        const gap=this.cleanerGap(v);
+        if(gap>=0&&Number.isFinite(gap)){
+          // Brake over the last half second and never overshoot on a slow frame.
+          const speed=baseSpd*this.diff;
+          const limit=Math.sqrt(4*gap*v.baseSpd/speed);
+          const travel=gap-TS*.015;
+          v.spd=travel<TS*.001 ? 0 : Math.min(v.spd,limit,travel/(speed*Math.max(dt,.001)));
+        }
       }
       v.anims.timeScale=v.spd*this.diff;
       v.x+=v.dir*baseSpd*v.spd*this.diff*dt;
@@ -1462,31 +1564,7 @@ class GameScene extends Phaser.Scene {
       }
     });
 
-    /* enforce a hard, non-overlapping gap between vehicles in the same lane */
-    const byLane=new Map();
-    vehs.forEach(v=>{
-      if(!v||!v.active||v.isTutorialCar) return;
-      const key=Math.round(v.y/TS);
-      if(!byLane.has(key)) byLane.set(key,[]);
-      byLane.get(key).push(v);
-    });
-    byLane.forEach(list=>{
-      if(list.length<2) return;
-      const dir=list[0].dir;
-      /* sort in travel order: leaders first */
-      list.sort((a,b)=> dir>0 ? b.x-a.x : a.x-b.x);
-      for(let i=1;i<list.length;i++){
-        const lead=list[i-1], follow=list[i];
-        const desired=(TS*lead.wm+TS*follow.wm)/2+TS*1.4;
-        if(dir>0){
-          const limit=lead.x-desired;
-          if(follow.x>limit) follow.x=limit;
-        } else {
-          const limit=lead.x+desired;
-          if(follow.x<limit) follow.x=limit;
-        }
-      }
-    });
+    this.spaceTraffic(vehs);
 
     /* success check FIRST */
     if(this.newtAlive&&this.newt&&this.newt.y<this.ROAD_TOP-this.SHOULDER_H*.5){

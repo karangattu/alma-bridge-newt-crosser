@@ -300,12 +300,94 @@ test.describe('touch play', () => {
   });
 });
 
+test('volunteer waits on the shoulder for a truck and keeps a clear path back', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.waitForFunction(() => window._game?.scene.getScene('Game')?.newt);
+  const result = await page.evaluate(() => {
+    const s = window._game.scene.getScene('Game');
+    const { TS, lanes, cleanerSp: worker } = s;
+    s.vehicles.clear(true, true);
+    const x = s.boardWidth * .32;
+    const car = (lane, center, speed) => {
+      const v = s.createVehicle(center, lane, 'truck_red', TS * 3.8);
+      Object.assign(v, { dir: lane.dir, baseSpd: speed, wm: 3.8 });
+      s.vehicles.add(v);
+      return v;
+    };
+    const truck = car(lanes[0], x, 0);
+    const next = car(lanes[0], x + 6 * TS, 0);
+    const passing = car(lanes[1], 0, .5);
+    s.newt.setPosition(x, lanes[0].y);
+    s.onHit();
+    const states = new Set();
+    let unsafe = false, yielded = false;
+    const tick = () => {
+      // Advance both the scene and Phaser's clock-driven kneeling animation.
+      worker.anims.update(0, 1000 / 60);
+      s.update(0, 1000 / 60);
+      states.add(s.cleanerState);
+      if (s.cleanerState === 'cleaning' && next.spd === 0) yielded = true;
+      if (worker.visible && worker.y >= s.ROAD_TOP) {
+        for (const v of [truck, next]) {
+          if (Math.abs(v.x - worker.x) < v.displayWidth / 2 + TS * .6) unsafe = true;
+        }
+      }
+    };
+    for (let i = 0; i < 360; i++) tick();
+    const waiting = { state: s.cleanerState, onShoulder: worker.y < s.ROAD_TOP,
+      standing: worker.frame.name, untouched: s.splats[0]?.sprite.active };
+    truck.baseSpd = 1;
+    next.baseSpd = 1.5;
+    for (let i = 0; i < 1200 && s.cleanerState !== 'idle'; i++) tick();
+    return { waiting, unsafe, yielded, states: [...states], cleared: !s.splats.length,
+      released: next.spd > 0, otherLaneMoving: passing.spd > 0 };
+  });
+  expect(result.waiting).toEqual({ state: 'waiting', onShoulder: true, standing: 8, untouched: true });
+  expect(result.states).toEqual(['entering', 'waiting', 'approaching', 'cleaning', 'returning', 'exiting', 'idle']);
+  expect(result).toMatchObject({ unsafe: false, yielded: true, cleared: true, released: true, otherLaneMoving: true });
+});
+
+test('rotation and new traffic keep the lower lane clear during a pickup', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await page.waitForFunction(() => window._game?.scene.getScene('Game')?.newt);
+  const result = await page.evaluate(() => {
+    const s = window._game.scene.getScene('Game');
+    s.vehicles.clear(true, true);
+    s.newt.setPosition(s.boardWidth * .65, s.lanes[1].y);
+    s.onHit();
+    for (let i = 0; i < 300 && s.cleanerState !== 'cleaning'; i++) s.updateCleaner(.05);
+    const lane = s.lanes[1];
+    const queue = [0, 5, 10].map(offset => {
+      const car = s.createVehicle(offset * s.TS, lane, 'truck_img', s.TS * 3.5);
+      Object.assign(car, { dir: lane.dir, baseSpd: 1, wm: 3.5 });
+      s.vehicles.add(car);
+      return car;
+    });
+    s.scale.resize(390, 844);
+    const pickupX = s.cleanerTarget.sprite.x;
+    s.score = 1;
+    s.onCross();
+    const retained = queue.every(v => v.active);
+    let clear = true;
+    for (let i = 0; i < 150 && s.cleanerState !== 'exiting'; i++) {
+      clear &&= queue.every(v => v.x + v.displayWidth / 2 < pickupX);
+      s.cleanerSp.anims.update(0, 50);
+      s.update(0, 50);
+    }
+    return { retained, clear, replaced: queue.every(v => !v.active), state: s.cleanerState };
+  });
+  expect(result).toEqual({ retained: true, clear: true, replaced: true, state: 'exiting' });
+});
+
 test('volunteer stride follows travel distance and slows to a planted stop', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await page.waitForFunction(() => window._game?.scene.getScene('Game')?.newt);
   const walk = await page.evaluate(() => {
     const scene = window._game.scene.getScene('Game');
+    scene.vehicles.clear(true, true);
     scene.newt.setPosition(scene.boardWidth * .4, scene.lanes[0].y);
     scene.onHit();
     const worker = scene.cleanerSp;
@@ -321,7 +403,7 @@ test('volunteer stride follows travel distance and slows to a planted stop', asy
     }
     return { steps, poses, state: scene.cleanerState };
   });
-  expect(walk.state).toBe('cleaning');
+  expect(walk.state).toBe('waiting');
   expect(walk.poses.at(-1).frame).toBe(2);
   expect(walk.steps.at(-1)).toBeLessThan(walk.steps[30] / 2);
   expect(Math.max(...walk.steps)).toBeLessThanOrEqual(1.8 / 60 + .00001);
@@ -367,6 +449,7 @@ for (const side of ['left', 'right']) {
     await page.evaluate((side) => {
       const scene = window._game.scene.getScene('Game');
       scene.lives = 3;
+      scene.vehicles.clear(true, true);
       scene.updateHUD();
       scene.newt.setPosition(side === 'left' ? 100 : scene.scale.width - 100, scene.lanes[0].y);
       scene.onHit();
